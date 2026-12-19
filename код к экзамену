@@ -1,0 +1,333 @@
+импорт json в Google Collab:
+from google.colab import files
+uploaded = files.upload() 
+
+код:
+import json
+from collections import defaultdict
+
+class Booking:
+    """Бронирование номера в гостинице."""
+    def __init__(self, booking_uuid, guest, room_type, check_in_date,
+                 nights, price_per_night, status, passengers):
+        self.__booking_uuid = booking_uuid
+        self.guest = guest
+        self.room_type = room_type
+        self.check_in_date = check_in_date
+        self.nights = nights
+        self.price_per_night = price_per_night
+        self.status = status
+        self.passengers = passengers
+
+    @property
+    def booking_uuid(self):
+        return self.__booking_uuid
+
+    @property
+    def total_cost(self):
+        return self.nights * self.price_per_night
+
+    def __str__(self):
+        return (f"Booking({self.guest}, {self.room_type}, "
+                f"{self.nights} ноч., {self.total_cost} руб., {self.status})")
+
+    def __eq__(self, other):
+        if not isinstance(other, Booking):
+            return NotImplemented
+        return self.__booking_uuid == other.__booking_uuid
+
+
+class ConfirmedBooking(Booking):
+    """Подкласс для confirmed-бронирований (демонстрация наследования)."""
+    def __str__(self):
+        return f"[CONFIRMED] {super().__str__()}"
+
+def load_bookings(path):
+    """Читает JSON-файл и возвращает список объектов Booking."""
+    try:
+        with open(path, "r", encoding="utf-8") as file:
+            raw = json.load(file)
+    except FileNotFoundError:
+        print(f"Ошибка: файл {path} не найден.")
+        return []
+    except json.JSONDecodeError:
+        print(f"Ошибка: файл {path} содержит некорректный JSON.")
+        return []
+
+    bookings = []
+    for item in raw:
+        try:
+            cls = ConfirmedBooking if item["status"] == "confirmed" else Booking
+            bookings.append(cls(
+                booking_uuid=item["booking_uuid"],
+                guest=item["guest"],
+                room_type=item["room_type"],
+                check_in_date=item["check_in_date"],
+                nights=item["nights"],
+                price_per_night=item["price_per_night"],
+                status=item["status"],
+                passengers=item["passengers"],
+            ))
+        except KeyError as exc:
+            print(f"Пропущена запись: отсутствует ключ {exc}.")
+    return bookings
+
+def count_by_room_type(bookings):
+    """1. Количество бронирований по каждому типу номера."""
+    counts = defaultdict(int)
+    for b in bookings:
+        counts[b.room_type] += 1
+    return dict(counts)
+
+
+def avg_nights_by_room_type(bookings):
+    """2. Среднее количество ночей по каждому типу номера (2 знака)."""
+    totals = defaultdict(int)
+    counts = defaultdict(int)
+    for b in bookings:
+        totals[b.room_type] += b.nights
+        counts[b.room_type] += 1
+    return {rt: round(totals[rt] / counts[rt], 2) for rt in totals}
+
+
+def top_departed_guest(bookings):
+    """3. Гость с наибольшей суммарной стоимостью завершённых бронирований."""
+    totals = defaultdict(int)
+    for b in bookings:
+        if b.status == "departed":
+            totals[b.guest] += b.total_cost
+    if not totals:
+        return None, 0
+    best_guest = max(totals, key=totals.get)
+    return best_guest, totals[best_guest]
+
+def longest_confirmed_bookings(bookings):
+    """4. Confirmed-бронирования с наибольшей длительностью."""
+    confirmed = [b for b in bookings if b.status == "confirmed"]
+    if not confirmed:
+        return [], 0
+    max_nights = max(b.nights for b in confirmed)
+    longest = [b for b in confirmed if b.nights == max_nights]
+    return longest, max_nights
+
+def save_result(result, path):
+    """5. Записывает результат в JSON-файл."""
+    try:
+        with open(path, "w", encoding="utf-8") as file:
+            json.dump(result, file, ensure_ascii=False, indent=4)
+        print(f"Результат сохранён в {path}.")
+    except OSError as exc:
+        print(f"Ошибка записи файла: {exc}")
+
+
+def main(input_path="V_4_data.json", output_path="result.json"):
+    bookings = load_bookings(input_path)
+    if not bookings:
+        return
+    counts = count_by_room_type(bookings)
+    avg_nights = avg_nights_by_room_type(bookings)
+    best_guest, best_cost = top_departed_guest(bookings)
+    longest, max_nights = longest_confirmed_bookings(bookings)
+
+    result = {
+        "bookings_count_by_room_type": counts,
+        "avg_nights_by_room_type": avg_nights,
+        "top_departed_guest": {
+            "guest": best_guest,
+            "total_cost": best_cost,
+        },
+        "longest_confirmed_bookings": {
+            "max_nights": max_nights,
+            "bookings": [
+                {
+                    "booking_uuid": b.booking_uuid,
+                    "guest": b.guest,
+                    "room_type": b.room_type,
+                    "nights": b.nights,
+                }
+                for b in longest
+            ],
+        },
+    }
+
+    save_result(result, output_path)
+    return result
+
+
+    if __name__ == "__main__":
+      result = main("V_4_data.json", "result.json")
+
+просмотр результата:
+print(json.dumps(result, ensure_ascii=False, indent=4))
+
+результат:
+{
+    "bookings_count_by_room_type": {
+        "Одноместный": 29,
+        "Двухместный": 62,
+        "Семейный": 47,
+        "Смежный": 60,
+        "Студия": 56,
+        "Апартаменты": 46
+    },
+    "avg_nights_by_room_type": {
+        "Одноместный": 4.28,
+        "Двухместный": 4.15,
+        "Семейный": 3.98,
+        "Смежный": 3.45,
+        "Студия": 3.98,
+        "Апартаменты": 3.76
+    },
+    "top_departed_guest": {
+        "guest": "Angelika",
+        "total_cost": 78000
+    },
+    "longest_confirmed_bookings": {
+        "max_nights": 7,
+        "bookings": [
+            {
+                "booking_uuid": "c7ea7672-7146-4aae-93b4-96bd25527d6a",
+                "guest": "Laci",
+                "room_type": "Студия",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "0f620f26-8a3f-46de-98a1-3610575aa63d",
+                "guest": "Freddie",
+                "room_type": "Смежный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "50a544bc-adad-49d0-99e0-3294a9448b60",
+                "guest": "Aiko",
+                "room_type": "Апартаменты",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "6cb9a1c0-64bf-46f1-a723-40ad17dea499",
+                "guest": "Candis",
+                "room_type": "Смежный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "e6f99163-2236-41bb-b3bb-5bbc525c09a6",
+                "guest": "Broderick",
+                "room_type": "Апартаменты",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "49f6a6ef-da2e-46ff-9891-225ce0d3feb6",
+                "guest": "Sean",
+                "room_type": "Студия",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "ad597050-c908-45bd-acb0-71351c868510",
+                "guest": "Milda",
+                "room_type": "Двухместный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "0059220b-a4b2-44cf-908e-23f0e3ae70a2",
+                "guest": "Theressa",
+                "room_type": "Смежный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "0b6bc70b-e8b1-4403-9613-256b8ae48aac",
+                "guest": "Bart",
+                "room_type": "Двухместный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "66451eac-7c51-41ba-882e-0b061f391385",
+                "guest": "Vilma",
+                "room_type": "Студия",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "858cd159-b69d-4282-a93c-66bddd6f9227",
+                "guest": "Drew",
+                "room_type": "Семейный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "5cbaee0c-972a-489e-ae39-d79fec7f9a00",
+                "guest": "Buddy",
+                "room_type": "Студия",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "aee670cb-3af9-472b-8a0c-f0a07843cfb9",
+                "guest": "Garry",
+                "room_type": "Семейный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "326ac66f-0f8d-4276-8c5e-a81e68f89ff8",
+                "guest": "Gwyn",
+                "room_type": "Семейный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "aca2d671-a045-4899-9285-afb1656b5073",
+                "guest": "Susan",
+                "room_type": "Двухместный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "801a3364-0248-4900-b96d-f3ee604985be",
+                "guest": "Theressa",
+                "room_type": "Двухместный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "ad9e6c8e-1508-4e4d-aed0-f34b930f4fb4",
+                "guest": "Crista",
+                "room_type": "Одноместный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "bb3297ff-61cf-4c09-89dd-09ddd30d071d",
+                "guest": "Dick",
+                "room_type": "Студия",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "1b8aaac4-2fd1-441f-a09f-b02b43f6f5b2",
+                "guest": "Rosette",
+                "room_type": "Двухместный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "00fe37e3-7e91-4317-828e-99efbc61be68",
+                "guest": "Fransisca",
+                "room_type": "Одноместный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "f2eee543-4bba-432b-b27d-380c9a4b9ec0",
+                "guest": "Patria",
+                "room_type": "Семейный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "0b35578a-f5da-4287-b85e-ff48ce99a8f8",
+                "guest": "Dominique",
+                "room_type": "Двухместный",
+                "nights": 7
+            },
+            {
+                "booking_uuid": "196f8b9b-c3ad-484e-9571-9f0f61b30dba",
+                "guest": "Garry",
+                "room_type": "Смежный",
+                "nights": 7
+            }
+        ]
+    }
+}
+
+скачать result.json:
+from google.colab import files
+files.download("result.json")
+
